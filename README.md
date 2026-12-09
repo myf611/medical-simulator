@@ -6,7 +6,7 @@
 
 | Папка | Что внутри | Где работает |
 |-------|-----------|--------------|
-| `/` (корень) | Фронтенд: статические страницы `index.html`, `case2.html`, `exam.html`, `register.html`, `admin.html`, `images/` | GitHub Pages |
+| `/` (корень) | Фронтенд: статические страницы `index.html` (вход и кабинет), `exam.html` (кейс), `admin.html` (преподаватель), `images/` | GitHub Pages |
 | `api/` | Бэкенд на FastAPI (`main.py`): регистрация и вход, чат с ИИ, Telegram, поиск; ключи хранит только сервер | Render |
 
 Раньше бэкенд лежал в отдельном репозитории `medical-simulator-api`. История его коммитов сохранена в `api/`.
@@ -19,7 +19,7 @@
 - **Root Directory: `api`**
 - Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT` (также записан в `api/Procfile`)
 
-Переменные окружения (`GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `TELEGRAM_BOT_TOKEN`) задаются только в Render и не хранятся в репозитории.
+Переменные окружения задаются только в Render и не хранятся в репозитории. Список — в [`api/README.md`](api/README.md).
 
 ## Локальный запуск бэкенда
 
