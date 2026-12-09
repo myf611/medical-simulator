@@ -320,3 +320,11 @@ def test_search_strips_wildcards_and_clamps_limit(client):
 def test_api_responses_not_cached(client):
     r = client.post("/api/login", json={"phone": "bad"})
     assert r.headers["cache-control"] == "no-store"
+
+
+def test_cors_allows_both_pages_origins(client):
+    for origin in ("https://myf611.github.io", "https://fayymar.github.io"):
+        r = client.options("/api/login", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+        assert r.headers.get("access-control-allow-origin") == origin
+    r = client.options("/api/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+    assert "access-control-allow-origin" not in r.headers

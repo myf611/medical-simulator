@@ -111,7 +111,8 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["https://myf611.github.io"],
+    # Сайт на GitHub Pages: старый адрес и адрес после переноса репозитория на fayymar
+    allow_origins=["https://myf611.github.io", "https://fayymar.github.io"],
     allow_methods=["GET", "POST", "PUT", "HEAD", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
