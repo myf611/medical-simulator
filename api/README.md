@@ -1,27 +1,47 @@
 # Patient Simulator — Backend
 
-Простой прокси-сервер на FastAPI. Прячет Groq API ключ от пользователей.
+FastAPI-сервер симулятора. Хранит ключи (Groq, Supabase, Telegram) только на сервере, отвечает за пациента в чате, оценивает попытки и работает с базой.
 
-## Деплой на Railway
+## Деплой
 
-1. Зайди на railway.app → New Project → Deploy from GitHub repo
-2. Создай новый репозиторий на GitHub и загрузи эти файлы:
-   - main.py
-   - requirements.txt
-   - railway.json
-   - Procfile
+Сервис работает на Render из этого репозитория с **Root Directory = `api`**. Команды:
 
-3. В Railway → Variables добавь:
-   GROQ_API_KEY = твой_ключ_groq
+- Build: `pip install -r requirements.txt`
+- Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`
 
-4. Railway автоматически задеплоит сервер и выдаст URL вида:
-   https://your-app.railway.app
+## Переменные окружения
 
-5. Этот URL вставь в переменную BACKEND_URL во фронтенде (index.html и case2.html)
+| Переменная | Обязательна | Что это |
+|---|---|---|
+| `GROQ_API_KEY` | да | Ключ Groq для чата с пациентом и оценки |
+| `SUPABASE_URL` | да | Адрес проекта Supabase |
+| `SUPABASE_SERVICE_KEY` | да | Сервисный ключ Supabase |
+| `TELEGRAM_BOT_TOKEN` | нет | Бот подтверждения номера |
+| `SESSION_SECRET` | нет | Ключ подписи студенческих сессий. Если не задан, выводится из `SUPABASE_SERVICE_KEY`. Смена ключа завершает все сессии студентов |
+| `ALLOW_ADMIN_REGISTRATION` | нет | `1` временно открывает регистрацию преподавателей (только для номеров из `ADMIN_ALLOWED_PHONES`). После регистрации переменную нужно удалить |
 
-## Локальный запуск (для теста)
+## Как устроена защита
 
+- **Студенты.** Вход и регистрация возвращают подписанный токен (12 часов). Все запросы студента идут с `Authorization: Bearer <token>`; `student_id` из запроса сервер не принимает.
+- **Преподаватели.** Токен сессии (30 дней) хранится в базе только в виде хеша. Выход (`/api/admin-logout`) завершает сессию на сервере.
+- **Кейсы.** Промпт пациента, правильный диагноз и ключевые пункты лежат в `cases.py` и в браузер не попадают. Модель и лимиты ответа задаёт сервер.
+- **Telegram.** Вебхук принимает только запросы с секретом, который сервер сам регистрирует в Telegram при запуске, и только собственный номер отправителя.
+- **База.** Все значения передаются в Supabase как параметры запроса, а не вставляются в URL строкой. Скрипт `sql/enable_rls.sql` включает RLS как дополнительную защиту.
+
+## Локальный запуск
+
+```bash
+cd api
 pip install -r requirements.txt
-GROQ_API_KEY=your_key uvicorn main:app --reload
+GROQ_API_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_KEY=... uvicorn main:app --reload
+```
 
-Сервер запустится на http://localhost:8000
+## Тесты
+
+```bash
+cd api
+pip install -r requirements-dev.txt
+python -m pytest -q tests
+```
+
+Тесты подменяют Supabase, Groq и Telegram и запускаются в GitHub Actions на каждый PR.
