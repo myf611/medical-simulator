@@ -891,9 +891,30 @@ function setLang(lang) {
 function getSession() {
   try {
     const s = JSON.parse(localStorage.getItem(SESSION_KEY)||'null');
-    if (!s || Date.now()-s.timestamp>SESSION_TIMEOUT) { clearSession(); return null; }
+    // сессии без токена остались от старой версии сайта: просим войти заново
+    if (!s || !s.token || Date.now()-s.timestamp>SESSION_TIMEOUT) { clearSession(); return null; }
     return s;
   } catch { return null; }
+}
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+function authHeaders(extra) {
+  const s = getSession();
+  return { ...(extra || {}), 'Authorization': `Bearer ${s ? s.token : ''}` };
+}
+// Сервер ответил 401: сессия истекла или недействительна — выходим на экран входа.
+function handleExpiredSession(res) {
+  if (res.status !== 401) return false;
+  clearSession();
+  window.location.href = window.location.pathname;
+  return true;
 }
 function saveSession(d) { localStorage.setItem(SESSION_KEY, JSON.stringify({...d, timestamp:Date.now()})); }
 function clearSession() { localStorage.removeItem(SESSION_KEY); }
@@ -918,7 +939,7 @@ function switchTab(tab) {
 function startCase() { const s=getSession(); if(s) goToExam(s); }
 function goToExam(s) {
   saveSession(s);
-  window.location.href = `exam.html?student_id=${s.student_id}&name=${encodeURIComponent(s.name)}&phone=${encodeURIComponent(s.phone||'')}`;
+  window.location.href = 'exam.html';
 }
 
 function formatPhone(e) {
@@ -961,7 +982,7 @@ async function login() {
   try {
     const {ok,data}=await apiCall('/api/login',{phone,password,org_slug:ORG_SLUG});
     if(!ok) alert(data.detail||T[currentLang].err_not_found);
-    else { saveSession({student_id:data.student_id,name:data.name,phone:data.phone}); showCabinet({student_id:data.student_id,name:data.name,phone:data.phone}); }
+    else { const s={student_id:data.student_id,name:data.name,phone:data.phone,token:data.token}; saveSession(s); showCabinet(s); }
   } catch { alert(T[currentLang].err_conn); }
   btn.disabled=false; btn.textContent=T[currentLang].login_btn;
 }
@@ -988,7 +1009,7 @@ async function register() {
   try {
     const {ok,data}=await apiCall('/api/register',{last_name:last,first_name:first,phone,password,region,city,workplace,org_slug:ORG_SLUG});
     if(!ok) alert(data.detail||'Ошибка регистрации');
-    else { saveSession({student_id:data.student_id,name:data.name,phone:data.phone}); showCabinet({student_id:data.student_id,name:data.name,phone:data.phone}); }
+    else { const s={student_id:data.student_id,name:data.name,phone:data.phone,token:data.token}; saveSession(s); showCabinet(s); }
   } catch { alert(T[currentLang].err_conn); }
   btn.disabled=false; btn.textContent=T[currentLang].reg_btn;
 }
@@ -1008,7 +1029,8 @@ async function showCabinet(session) {
   document.getElementById('cab-history-list').innerHTML = '<div class="cab-loading" data-key="cab_loading">' + (T[currentLang].cab_loading) + '</div>';
 
   try {
-    const res = await fetch(`${BACKEND_URL}/api/student-history?student_id=${session.student_id}`);
+    const res = await fetch(`${BACKEND_URL}/api/student-history`, { headers: authHeaders() });
+    if (handleExpiredSession(res)) return;
     const data = await res.json();
     const stats = data.stats || {};
     const attempts = data.attempts || [];
@@ -1023,7 +1045,7 @@ async function showCabinet(session) {
       listEl.innerHTML = attempts.map(a => `
         <div class="cab-attempt" onclick="openReviewScreen('${a.id}')" style="cursor:pointer;">
           <div class="cab-attempt-info">
-            <div class="cab-attempt-title">${a.case_title || 'Кейс'}</div>
+            <div class="cab-attempt-title">${escapeHtml(a.case_title) || 'Кейс'}</div>
             <div class="cab-attempt-date">${formatCabDate(a.finished_at)}</div>
           </div>
         </div>
@@ -1041,7 +1063,7 @@ let currentProfile = null;
 
 async function loadProfile(studentId) {
   try {
-    const res = await fetch(`${BACKEND_URL}/api/student-profile?student_id=${studentId}`);
+    const res = await fetch(`${BACKEND_URL}/api/student-profile`, { headers: authHeaders() });
     if (!res.ok) return;
     const p = await res.json();
     currentProfile = p;
@@ -1078,7 +1100,9 @@ async function openReviewScreen(attemptId) {
   document.getElementById('review-content').style.display = 'none';
 
   try {
-    const res = await fetch(`${BACKEND_URL}/api/attempt-detail?attempt_id=${attemptId}`);
+    const res = await fetch(`${BACKEND_URL}/api/attempt-detail?attempt_id=${encodeURIComponent(attemptId)}`, { headers: authHeaders() });
+    if (handleExpiredSession(res)) return;
+    if (!res.ok) throw new Error('not found');
     const a = await res.json();
     renderReview(a);
   } catch (e) {
@@ -1101,11 +1125,11 @@ function renderReview(a) {
   const ev = a.evaluation || {};
 
   document.getElementById('rv-positive').innerHTML = (ev.positive_points || []).length
-    ? ev.positive_points.map(p => `<div class="point-item good">✅ ${p}</div>`).join('')
+    ? ev.positive_points.map(p => `<div class="point-item good">✅ ${escapeHtml(p)}</div>`).join('')
     : `<div class="point-item good">Нет отмеченных пунктов</div>`;
 
   document.getElementById('rv-negative').innerHTML = (ev.negative_points || []).length
-    ? ev.negative_points.map(p => `<div class="point-item bad">⚠️ ${p}</div>`).join('')
+    ? ev.negative_points.map(p => `<div class="point-item bad">⚠️ ${escapeHtml(p)}</div>`).join('')
     : `<div class="point-item bad">Нет отмеченных ошибок</div>`;
 
   const blocks = a.blocks || {};
@@ -1117,21 +1141,21 @@ function renderReview(a) {
 
   const chatHtml = (transcript) => {
     if (!transcript || !transcript.length) return '<div class="rv-empty">Пусто — этап не пройден</div>';
-    return transcript.map(m => `<div class="rv-chat-line"><b>${m.role === 'student' ? 'Вы' : 'Пациент'}:</b> ${m.text}</div>`).join('');
+    return transcript.map(m => `<div class="rv-chat-line"><b>${m.role === 'student' ? 'Вы' : 'Пациент'}:</b> ${escapeHtml(m.text)}</div>`).join('');
   };
   const listHtml = (items) => {
     if (!items || !items.length) return '<div class="rv-empty">Ничего не назначено</div>';
-    return items.map(i => `<div class="rv-chat-line">• ${i}</div>`).join('');
+    return items.map(i => `<div class="rv-chat-line">• ${escapeHtml(i)}</div>`).join('');
   };
 
   document.getElementById('rv-details').innerHTML = `
     <div class="rv-detail-block"><h4>💬 Анамнез (${anamnesis.duration_seconds || 0} сек)</h4>${chatHtml(anamnesis.transcript)}</div>
     <div class="rv-detail-block"><h4>🩺 Осмотр (${exam.duration_seconds || 0} сек)</h4>${listHtml(exam.ordered)}</div>
-    <div class="rv-detail-block"><h4>📋 Предварительный диагноз (${prelim.duration_seconds || 0} сек)</h4>${prelim.text ? `<div class="rv-chat-line">${prelim.text}</div>` : '<div class="rv-empty">Не указан</div>'}</div>
+    <div class="rv-detail-block"><h4>📋 Предварительный диагноз (${prelim.duration_seconds || 0} сек)</h4>${prelim.text ? `<div class="rv-chat-line">${escapeHtml(prelim.text)}</div>` : '<div class="rv-empty">Не указан</div>'}</div>
     <div class="rv-detail-block"><h4>🧪 Анализы (${labs.duration_seconds || 0} сек)</h4>${listHtml(labs.ordered)}</div>
     <div class="rv-detail-block"><h4>✅ Диагноз и лечение (${final.duration_seconds || 0} сек)</h4>
-      <div class="rv-chat-line"><b>Диагноз:</b> ${final.diagnosis || '(не указан)'}</div>
-      <div class="rv-chat-line"><b>Лечение:</b> ${final.treatment_plan || '(не указан)'}</div>
+      <div class="rv-chat-line"><b>Диагноз:</b> ${escapeHtml(final.diagnosis) || '(не указан)'}</div>
+      <div class="rv-chat-line"><b>Лечение:</b> ${escapeHtml(final.treatment_plan) || '(не указан)'}</div>
     </div>
   `;
 }
@@ -1167,7 +1191,6 @@ async function saveProfile() {
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
 
   const payload = {
-    student_id: session.student_id,
     last_name: document.getElementById('pf-last').value.trim(),
     first_name: document.getElementById('pf-first').value.trim(),
     region: document.getElementById('pf-region').value.trim(),
@@ -1178,15 +1201,16 @@ async function saveProfile() {
   try {
     const res = await fetch(`${BACKEND_URL}/api/student-profile`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
+    if (handleExpiredSession(res)) return;
     if (!res.ok) throw new Error('Save failed');
     await loadProfile(session.student_id);
     // Update name display if changed
     const newName = `${payload.last_name} ${payload.first_name}`.trim();
     document.getElementById('cab-name').textContent = newName;
-    saveSession({ student_id: session.student_id, name: newName });
+    saveSession({ ...session, name: newName });
     toggleProfileEdit();
   } catch (e) {
     alert(T[currentLang].err_conn);
@@ -1246,8 +1270,8 @@ function setupWorkplaceAutocomplete(inputId, dropdownId) {
         const items = await res.json();
         if (!items.length) { dropdown.classList.remove('show'); dropdown.innerHTML = ''; return; }
         dropdown.innerHTML = items.map(it => `
-          <div class="ac-item" data-name="${it.name.replace(/"/g,'&quot;')}">
-            ${it.name}${it.region ? `<span class="ac-item-region">${it.region}</span>` : ''}
+          <div class="ac-item" data-name="${escapeHtml(it.name)}">
+            ${escapeHtml(it.name)}${it.region ? `<span class="ac-item-region">${escapeHtml(it.region)}</span>` : ''}
           </div>
         `).join('');
         dropdown.classList.add('show');
@@ -1275,6 +1299,8 @@ const FEEDBACK_PHONES = ['+998900060611', '+998909111752', '+998933814560'];
 
 function checkFeedbackAccess(phone) {
   const btn = document.getElementById('fb-float-btn');
+  // При возврате из экзамена кабинет открывается до того, как кнопка появилась в DOM
+  if (!btn) { document.addEventListener('DOMContentLoaded', () => checkFeedbackAccess(phone)); return; }
   if (phone && FEEDBACK_PHONES.includes(phone)) {
     btn.classList.add('show');
   } else {
@@ -1299,15 +1325,15 @@ async function submitFeedback() {
   const btn = document.getElementById('fb-submit-btn');
   btn.disabled = true; btn.textContent = 'Отправка...';
   try {
-    await fetch(`${BACKEND_URL}/api/feedback`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const res = await fetch(`${BACKEND_URL}/api/feedback`, {
+      method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
-        student_id: session?.student_id,
-        phone: session?.phone,
         message,
         page: 'index.html (' + (document.getElementById('cabinet-screen')?.style.display === 'flex' ? 'кабинет' : document.getElementById('profile-screen')?.style.display === 'flex' ? 'профиль' : 'главная') + ')'
       })
     });
+    if (handleExpiredSession(res)) return;
+    if (!res.ok) throw new Error('feedback failed');
     document.getElementById('fb-text').style.display = 'none';
     document.querySelector('.fb-modal-btns').style.display = 'none';
     document.getElementById('fb-sent-msg').style.display = 'block';
@@ -1324,17 +1350,11 @@ async function submitFeedback() {
 
   // Auto-return to cabinet right after finishing a case (no login screen flash)
   const urlParams = new URLSearchParams(window.location.search);
-  if (urlParams.get('autologin') === '1' && urlParams.get('student_id')) {
-    const existingSession = getSession();
-    const sessionFromUrl = {
-      student_id: urlParams.get('student_id'),
-      name: urlParams.get('name') || 'Студент',
-      phone: urlParams.get('phone') || existingSession?.phone || ''
-    };
-    saveSession(sessionFromUrl);
-    showCabinet(sessionFromUrl);
+  // Данные сессии берём только из localStorage: ссылка не может «войти» под чужим аккаунтом.
+  if (urlParams.get('autologin') === '1') {
     history.replaceState(null, '', window.location.pathname);
-    return;
+    const existingSession = getSession();
+    if (existingSession) { showCabinet(existingSession); return; }
   }
 
   const s=getSession();

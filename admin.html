@@ -353,6 +353,17 @@ function getAdminSession(){
 }
 function clearAdminSession(){ localStorage.removeItem(SESSION_KEY); }
 
+// Запрос к API от имени преподавателя. При 401 (сессия истекла или недействительна) выходим на экран входа.
+async function adminFetch(path, opts = {}){
+  const headers = {...(opts.headers || {}), 'Authorization': `Bearer ${currentAdmin ? currentAdmin.token : ''}`};
+  const res = await fetch(`${BACKEND_URL}${path}`, {...opts, headers});
+  if(res.status === 401){
+    adminLogout(true);
+    throw new Error('unauthorized');
+  }
+  return res;
+}
+
 async function adminLogin(){
   const phone = document.getElementById('li-phone').value.trim();
   const password = document.getElementById('li-password').value;
@@ -400,7 +411,12 @@ async function adminRegister(){
   btn.disabled = false; btn.textContent = UI_T.register_btn;
 }
 
-function adminLogout(){
+function adminLogout(expired){
+  // Завершаем сессию и на сервере, чтобы украденный токен перестал работать.
+  if(!expired && currentAdmin && currentAdmin.token){
+    fetch(`${BACKEND_URL}/api/admin-logout`, {method:'POST', headers:{'Authorization':`Bearer ${currentAdmin.token}`}}).catch(()=>{});
+  }
+  currentAdmin = null;
   clearAdminSession();
   document.getElementById('screen-dash').style.display = 'none';
   document.getElementById('screen-student').style.display = 'none';
@@ -422,7 +438,7 @@ async function loadFeedback(){
   const listEl = document.getElementById('feedback-list');
   listEl.innerHTML = `<div class="loading">${UI_T.loading}</div>`;
   try{
-    const res = await fetch(`${BACKEND_URL}/api/feedback`, {headers:{'Authorization':`Bearer ${currentAdmin.token}`}});
+    const res = await adminFetch('/api/feedback');
     const items = await res.json();
 
     const newCount = items.filter(i => i.status !== 'resolved').length;
@@ -439,9 +455,9 @@ async function loadFeedback(){
           <span class="fb-item-phone">${escapeHtml(i.phone) || UI_T.no_phone}</span>
           <span class="fb-item-date">${new Date(i.created_at).toLocaleString(UI_T.date_locale)}</span>
         </div>
-        ${i.page ? `<span class="fb-item-page">${i.page}</span>` : ''}
+        ${i.page ? `<span class="fb-item-page">${escapeHtml(i.page)}</span>` : ''}
         <div class="fb-item-msg">${escapeHtml(i.message)}</div>
-        <button class="fb-resolve-btn ${i.status==='resolved' ? 'done' : ''}" onclick="toggleFeedbackStatus('${i.id}','${i.status==='resolved'?'new':'resolved'}')">${i.status==='resolved' ? UI_T.resolved : UI_T.mark_resolved}</button>
+        <button class="fb-resolve-btn ${i.status==='resolved' ? 'done' : ''}" onclick="toggleFeedbackStatus('${escapeHtml(i.id)}','${i.status==='resolved'?'new':'resolved'}')">${i.status==='resolved' ? UI_T.resolved : UI_T.mark_resolved}</button>
       </div>
     `).join('');
   }catch(e){
@@ -451,8 +467,8 @@ async function loadFeedback(){
 
 async function toggleFeedbackStatus(id, newStatus){
   try{
-    await fetch(`${BACKEND_URL}/api/feedback/${id}/status`, {
-      method:'PUT', headers:{'Content-Type':'application/json', 'Authorization':`Bearer ${currentAdmin.token}`},
+    await adminFetch(`/api/feedback/${encodeURIComponent(id)}/status`, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({status:newStatus})
     });
     loadFeedback();
@@ -464,7 +480,7 @@ async function enterDashboard(admin){
   document.getElementById('screen-login').style.display = 'none';
   document.getElementById('screen-dash').style.display = 'block';
   document.getElementById('dash-who').textContent = admin.full_name || admin.phone;
-  fetch(`${BACKEND_URL}/api/feedback`, {headers:{'Authorization':`Bearer ${admin.token}`}}).then(r=>r.json()).then(items=>{
+  adminFetch('/api/feedback').then(r=>r.json()).then(items=>{
     const n = items.filter(i=>i.status!=='resolved').length;
     const badge = document.getElementById('fb-badge');
     if(n>0){ badge.style.display='inline-block'; badge.textContent=n; }
@@ -473,7 +489,7 @@ async function enterDashboard(admin){
   const listEl = document.getElementById('students-list');
   listEl.innerHTML = `<div class="loading">${UI_T.loading}</div>`;
   try{
-    const res = await fetch(`${BACKEND_URL}/api/admin/students?organization_id=${admin.organization_id}`, {headers:{'Authorization':`Bearer ${admin.token}`}});
+    const res = await adminFetch(`/api/admin/students?organization_id=${encodeURIComponent(admin.organization_id)}`);
     const students = await res.json();
 
     const totalCases = students.reduce((s,x)=>s+x.cases_completed,0);
@@ -487,11 +503,11 @@ async function enterDashboard(admin){
       return;
     }
     listEl.innerHTML = students.map(s => `
-      <div class="student-row" onclick="openStudent('${s.id}','${escapeHtml(s.name||UI_T.no_name).replace(/'/g,"\\\\'")}')">
-        <div class="student-avatar">${(s.name||'?').trim().charAt(0).toUpperCase() || '?'}</div>
+      <div class="student-row" onclick="openStudent('${escapeHtml(s.id)}','${escapeHtml(s.name||UI_T.no_name).replace(/'/g,"\\\\'")}')">
+        <div class="student-avatar">${escapeHtml((s.name||'?').trim().charAt(0).toUpperCase()) || '?'}</div>
         <div class="student-info">
           <div class="student-name">${escapeHtml(s.name) || UI_T.no_name}</div>
-          <div class="student-meta">${s.workplace || s.phone || ''}</div>
+          <div class="student-meta">${escapeHtml(s.workplace || s.phone || '')}</div>
         </div>
         <div class="student-count">${s.cases_completed}</div>
       </div>
@@ -512,14 +528,14 @@ async function openStudent(studentId, name){
   const listEl = document.getElementById('student-attempts-list');
   listEl.innerHTML = `<div class="loading">${UI_T.loading}</div>`;
   try{
-    const res = await fetch(`${BACKEND_URL}/api/admin/student-attempts?student_id=${studentId}`, {headers:{'Authorization':`Bearer ${currentAdmin.token}`}});
+    const res = await adminFetch(`/api/admin/student-attempts?student_id=${encodeURIComponent(studentId)}`);
     const attempts = await res.json();
     if(!attempts.length){
       listEl.innerHTML = `<div class="empty-msg">${UI_T.no_attempts}</div>`;
       return;
     }
     listEl.innerHTML = attempts.map(a => `
-      <div class="attempt-row" onclick="openAttempt('${a.id}')">
+      <div class="attempt-row" onclick="openAttempt('${escapeHtml(a.id)}')">
         <div>
           <div class="attempt-title">${escapeHtml(a.case_title) || UI_T.case_default}</div>
           <div class="attempt-date">${new Date(a.finished_at).toLocaleDateString(UI_T.date_locale)}</div>
@@ -548,7 +564,8 @@ async function openAttempt(attemptId){
   document.getElementById('attempt-content').style.display = 'none';
 
   try{
-    const res = await fetch(`${BACKEND_URL}/api/attempt-detail?attempt_id=${attemptId}`);
+    const res = await adminFetch(`/api/attempt-detail?attempt_id=${encodeURIComponent(attemptId)}`);
+    if(!res.ok) throw new Error('not found');
     const a = await res.json();
     renderAttempt(a);
   }catch(e){
@@ -566,10 +583,10 @@ function renderAttempt(a){
   const ev = a.evaluation || {};
 
   document.getElementById('at-positive').innerHTML = (ev.positive_points||[]).length
-    ? ev.positive_points.map(p=>`<div class="point-item good">✅ ${p}</div>`).join('')
+    ? ev.positive_points.map(p=>`<div class="point-item good">✅ ${escapeHtml(p)}</div>`).join('')
     : `<div class="point-item good">${UI_T.no_positive}</div>`;
   document.getElementById('at-negative').innerHTML = (ev.negative_points||[]).length
-    ? ev.negative_points.map(p=>`<div class="point-item bad">⚠️ ${p}</div>`).join('')
+    ? ev.negative_points.map(p=>`<div class="point-item bad">⚠️ ${escapeHtml(p)}</div>`).join('')
     : `<div class="point-item bad">${UI_T.no_negative}</div>`;
 
   const blocks = a.blocks || {};

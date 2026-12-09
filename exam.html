@@ -359,14 +359,6 @@ let currentLang = (() => {
 const CASE_DATA = {
 ru: {
   patient: { name: "Жасур Омонов", age: 20, gender: "мужчина", occupation: "менеджер в банке" },
-  history: {
-    presenting: "Последние 2–3 недели очень много пьёт воды и часто ходит в туалет. Сильная слабость, головная боль, тошнота, несколько раз рвало. Похудел примерно на 5–6 кг. Дышать стало тяжелее при движении. Диабет никогда не диагностировали.",
-    past_medical: "Нет хронических заболеваний, операций или травм. Наследственность по диабету не отягощена.",
-    medications: "Не принимает никаких лекарств.",
-    allergies: "Аллергий нет.",
-    family: "Наследственность по сахарному диабету не отягощена. Родители и сестра здоровы.",
-    social: "Работает менеджером в банке, постоянно испытывает стресс. Не курит, алкоголь не употребляет. Часто ест фаст-фуд. Финансово обеспечен."
-  },
   vitals: [
     { k: "АД", v: "100/70 мм рт.ст.", s: "wa" },
     { k: "ЧСС", v: "120 уд/мин", s: "ab" },
@@ -423,28 +415,9 @@ ru: {
       { k: "Заключение", v: "Патологии не выявлено", r: "Норма", s: "ok" }
     ]}
   },
-  correct_diagnosis: "Сахарный диабет, впервые выявленный. Осложнение: диабетический кетоацидоз (ДКА).",
-  key_points: [
-    "Правильная формулировка диагноза: 'Сахарный диабет, впервые выявленный. Осл: диабетический кетоацидоз' — тип диабета при первичной постановке не указывается",
-    "HbA1c 17,6% подтверждает факт длительной гипергликемии, но НЕ является основанием для определения типа диабета",
-    "Классическая триада ДКА: гипергликемия (20,1 ммоль/л), кетонурия (+++), метаболический ацидоз (pH 7,14)",
-    "Гипокалиемия (K+ 2,9 ммоль/л) — требует коррекции ДО начала инсулинотерапии",
-    "При ДКА необходима коррекция не только K+ и Na+, но и магния",
-    "Дыхание Куссмауля — компенсаторная гипервентиляция при метаболическом ацидозе",
-    "Лейкоцитоз при ДКА может быть реакцией стресса, а не признаком инфекции",
-    "Тактика: регидратация 0,9% NaCl → коррекция K+ и Mg²⁺ → инсулинотерапия → мониторинг КЩС и электролитов"
-  ]
 },
 en: {
   patient: { name: "Jasur Omonov", age: 20, gender: "male", occupation: "bank manager" },
-  history: {
-    presenting: "Over the past 2–3 weeks he has been drinking a lot of water and urinating frequently. Severe weakness, headache, nausea, vomited several times. Lost about 5–6 kg. Breathing has become harder with movement. Diabetes has never been diagnosed.",
-    past_medical: "No chronic diseases, surgeries, or injuries. No family history of diabetes.",
-    medications: "Not taking any medications.",
-    allergies: "No allergies.",
-    family: "No family history of diabetes. Parents and sister are healthy.",
-    social: "Works as a bank manager, constantly under stress at work. Doesn't smoke, doesn't drink alcohol. Often eats fast food. Financially stable."
-  },
   vitals: [
     { k: "BP", v: "100/70 mmHg", s: "wa" },
     { k: "HR", v: "120 bpm", s: "ab" },
@@ -501,84 +474,13 @@ en: {
       { k: "Conclusion", v: "No pathology detected", r: "Normal", s: "ok" }
     ]}
   },
-  correct_diagnosis: "Newly diagnosed diabetes mellitus. Complication: diabetic ketoacidosis (DKA).",
-  key_points: [
-    "Correct diagnosis wording: 'Newly diagnosed diabetes mellitus. Complication: diabetic ketoacidosis' — the type of diabetes is not specified at initial diagnosis",
-    "HbA1c 17.6% confirms prolonged hyperglycemia, but is NOT a basis for determining diabetes type",
-    "Classic DKA triad: hyperglycemia (20.1 mmol/L), ketonuria (+++), metabolic acidosis (pH 7.14)",
-    "Hypokalemia (K+ 2.9 mmol/L) — requires correction BEFORE starting insulin therapy",
-    "In DKA, correction is needed not only for K+ and Na+, but also magnesium",
-    "Kussmaul breathing — compensatory hyperventilation in metabolic acidosis",
-    "Leukocytosis in DKA may be a stress reaction, not a sign of infection",
-    "Tactics: rehydration with 0.9% NaCl → K+ and Mg²⁺ correction → insulin therapy → monitoring of acid-base status and electrolytes"
-  ]
 }
 };
 
 const CASE = CASE_DATA[currentLang];
 
-function buildCaseContext() {
-  return `Patient: ${CASE.patient.name}, ${CASE.patient.age}, ${CASE.patient.gender}, ${CASE.patient.occupation}.
-History: ${CASE.history.presenting}
-Correct diagnosis: ${CASE.correct_diagnosis}
-Key points: ${CASE.key_points.join(' | ')}`;
-}
-const CASE_CONTEXT = buildCaseContext();
-
-const SYSTEM_PROMPTS = {
-ru: `Ты — Жасур Омонов, 20 лет, узбек. Работаешь менеджером в банке. Тебе очень плохо, ты напуган и растерян — никогда раньше так серьёзно не болел. Ты в приёмном покое, говоришь с врачом.
-
-ХАРАКТЕР И СОСТОЯНИЕ:
-- Ты молодой, городской парень. Говоришь живо, немного взволнованно.
-- Тебе страшно — ты не понимаешь что происходит.
-- Иногда сам добавляешь детали которые кажутся тебе важными.
-- Не используй медицинские термины — ты не врач.
-
-АБСОЛЮТНЫЕ ПРАВИЛА (нарушение недопустимо):
-1. Отвечай ИСКЛЮЧИТЕЛЬНО на основе данных кейса ниже. НИКОГДА ничего не выдумывай и не добавляй от себя.
-2. КРИТИЧЕСКИ ВАЖНО: если спрашивают о чём-то, чего НЕТ в данных кейса — ты НЕ ЗНАЕШЬ ответа. Говори "не знаю", "не помню", "не обращал внимания", "не могу сказать". НЕ придумывай подробности: ни про еду, ни про быт, ни про поездки, ни про привычки, ни про что-либо ещё. Любая выдуманная деталь может ввести врача в заблуждение и навредить обучению.
-3. Отвечай коротко — 1-3 предложения. Живым разговорным языком.
-4. На вопрос о диагнозе или лечении — "Я не знаю, вы же доктор, вам виднее".
-5. НЕ комментируй анализы, результаты, назначения.
-6. Раскрывай информацию ТОЛЬКО если врач прямо спросил.
-7. Не повторяй одинаковые фразы в каждом ответе.
-8. Лучше честно сказать "не знаю", чем придумать правдоподобный ответ. Это строгое требование.
-
-ДАННЫЕ КЕЙСА (используй только это):
-Жалобы: ${CASE.history.presenting}
-Анамнез заболеваний: ${CASE.history.past_medical}
-Препараты: ${CASE.history.medications}
-Аллергии: ${CASE.history.allergies}
-Семейный анамнез: ${CASE.history.family}
-Социальный анамнез: ${CASE.history.social}`,
-en: `You are Jasur Omonov, 20 years old, Uzbek. You work as a bank manager. You feel very unwell, scared and confused — you have never been this seriously ill before. You are in the emergency department, talking to a doctor.
-
-CHARACTER AND STATE:
-- You are a young, urban guy. You speak in a lively, slightly anxious way.
-- You are scared — you don't understand what's happening.
-- You sometimes add details yourself that seem important to you.
-- Don't use medical terminology — you are not a doctor.
-
-ABSOLUTE RULES (violation is unacceptable):
-1. Respond EXCLUSIVELY based on the case data below. NEVER invent or add anything of your own.
-2. CRITICALLY IMPORTANT: if asked about something NOT in the case data — you DO NOT KNOW the answer. Say "I don't know", "I don't remember", "I didn't pay attention", "I can't say". Do NOT invent details: not about food, daily life, travel, habits, or anything else. Any invented detail could mislead the doctor and harm the training.
-3. Keep answers short — 1-3 sentences. Natural, conversational language.
-4. If asked about diagnosis or treatment — "I don't know, you're the doctor, you'd know better."
-5. Do NOT comment on tests, results, or orders.
-6. Only reveal information if the doctor directly asked.
-7. Don't repeat the same phrases in every response.
-8. It is better to honestly say "I don't know" than to invent a plausible answer. This is a strict requirement.
-9. IMPORTANT: Respond entirely in English, in character.
-
-CASE DATA (use only this):
-Complaint: ${CASE.history.presenting}
-Medical history: ${CASE.history.past_medical}
-Medications: ${CASE.history.medications}
-Allergies: ${CASE.history.allergies}
-Family history: ${CASE.history.family}
-Social history: ${CASE.history.social}`
-};
-const SYSTEM_PROMPT = SYSTEM_PROMPTS[currentLang];
+// Промпт пациента, анамнез и эталон для оценки хранятся на сервере (api/cases.py).
+const CASE_ID = 'case1';
 
 // Comprehensive physical exam catalog (not case-specific)
 const EXAM_GROUPS_DATA = {
@@ -936,9 +838,22 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// Сессию сохраняет index.html после входа. Токен подтверждает личность студента на сервере.
+const STUDENT_SESSION = (() => {
+  try { return JSON.parse(localStorage.getItem('med_sim_session') || 'null'); } catch { return null; }
+})();
 function getStudentFromUrl() {
-  const params = new URLSearchParams(window.location.search);
-  return { student_id: params.get('student_id'), name: params.get('name') || (typeof L !== 'undefined' ? L.student_default : 'Student'), phone: params.get('phone') || '' };
+  const s = STUDENT_SESSION || {};
+  return { student_id: s.student_id, token: s.token, name: s.name || (typeof L !== 'undefined' ? L.student_default : 'Student'), phone: s.phone || '' };
+}
+function authHeaders() {
+  return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getStudentFromUrl().token}` };
+}
+function handleExpiredSession(res) {
+  if (res.status !== 401) return false;
+  localStorage.removeItem('med_sim_session');
+  window.location.href = 'index.html';
+  return true;
 }
 
 // ── SCREEN NAV ────────────────────────────────────────
@@ -1166,13 +1081,10 @@ async function sendChatMsg(blockId) {
   showTypingIn(blockId);
   try {
     const res = await fetch(`${BACKEND_URL}/api/chat`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'openai/gpt-oss-120b',
-        messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...conversationHistory],
-        temperature: 0.4
-      })
+      method: 'POST', headers: authHeaders(),
+      body: JSON.stringify({ case_id: CASE_ID, lang: currentLang, messages: conversationHistory })
     });
+    if (handleExpiredSession(res)) return;
     const data = await res.json();
     const reply = data.choices?.[0]?.message?.content || L.error_no_response;
     hideTypingIn(blockId);
@@ -1365,19 +1277,18 @@ async function finishAllBlocks() {
 
   try {
     const res = await fetch(`${BACKEND_URL}/api/finish-attempt`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: authHeaders(),
       body: JSON.stringify({
-        student_id: student.student_id,
-        case_title: L.case_title,
-        case_context: CASE_CONTEXT,
+        case_id: CASE_ID,
         blocks: blockData,
         duration_seconds: totalDuration,
         lang: currentLang
       })
     });
+    if (handleExpiredSession(res)) return;
     const data = await res.json();
     document.getElementById('timeup-overlay').classList.remove('show');
-    showResults(data.evaluation);
+    showResults(data.evaluation || { positive_points: [], negative_points: [L.eval_failed] });
   } catch (e) {
     document.getElementById('timeup-overlay').classList.remove('show');
     showResults({ positive_points: [], negative_points: [L.eval_failed] });
@@ -1386,19 +1297,18 @@ async function finishAllBlocks() {
 
 function showResults(ev) {
   document.getElementById('res-positive').innerHTML = (ev.positive_points || []).length
-    ? ev.positive_points.map(p => `<div class="point-item good">✅ ${p}</div>`).join('')
+    ? ev.positive_points.map(p => `<div class="point-item good">✅ ${escapeHtml(p)}</div>`).join('')
     : `<div class="point-item good">${L.no_positive}</div>`;
 
   document.getElementById('res-negative').innerHTML = (ev.negative_points || []).length
-    ? ev.negative_points.map(p => `<div class="point-item bad">⚠️ ${p}</div>`).join('')
+    ? ev.negative_points.map(p => `<div class="point-item bad">⚠️ ${escapeHtml(p)}</div>`).join('')
     : `<div class="point-item bad">${L.no_negative}</div>`;
 
   showScreen('screen-results');
 }
 
 function backToCabinet() {
-  const student = getStudentFromUrl();
-  window.location.href = `index.html?student_id=${student.student_id}&name=${encodeURIComponent(student.name)}&phone=${encodeURIComponent(student.phone||'')}&autologin=1`;
+  window.location.href = 'index.html?autologin=1';
 }
 
 // ── INIT ──────────────────────────────────────────────
@@ -1436,10 +1346,12 @@ async function submitFeedback() {
   const btn = document.getElementById('fb-submit-btn');
   btn.disabled = true; btn.textContent = L.fb_sending;
   try {
-    await fetch(`${BACKEND_URL}/api/feedback`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ student_id: student.student_id, phone: student.phone, message, page: currentPageLabel() })
+    const res = await fetch(`${BACKEND_URL}/api/feedback`, {
+      method: 'POST', headers: authHeaders(),
+      body: JSON.stringify({ message, page: currentPageLabel() })
     });
+    if (handleExpiredSession(res)) return;
+    if (!res.ok) throw new Error('feedback failed');
     document.getElementById('fb-text').style.display = 'none';
     document.querySelector('.fb-modal-btns').style.display = 'none';
     document.getElementById('fb-sent-msg').style.display = 'block';
@@ -1510,7 +1422,7 @@ function translateInstructionScreen() {
 
 (function init() {
   const student = getStudentFromUrl();
-  if (!student.student_id) { window.location.href = 'index.html'; return; }
+  if (!student.student_id || !student.token) { window.location.href = 'index.html'; return; }
   translateInstructionScreen();
   document.getElementById('instr-student-name').textContent = `${L.welcome_prefix} ${student.name}`;
   document.getElementById('exam-student-name').textContent = student.name;
